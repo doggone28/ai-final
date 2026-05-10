@@ -35,6 +35,7 @@ class PerceptronDigitsClassifier:
 
     def __init__(self, num_classes: int = 10, image_shape=(28, 28),
                  max_iterations: int = 3):
+        
         """Initialise weights and biases.
 
         `num_classes` is the number of output classes (10 for digits).
@@ -44,7 +45,14 @@ class PerceptronDigitsClassifier:
         """
         # TODO: initialize self.weights (shape: num_classes x rows x cols
         # or num_classes x rows*cols) and self.biases (shape: num_classes).
-        raise NotImplementedError
+        rows, cols = image_shape
+        self.num_classes = num_classes
+        self.max_iterations = max_iterations
+        self.weights = np.zeros((num_classes, rows * cols), dtype = np.float64)
+        self.biases = np.zeros(num_classes, dtype=np.float64)
+        #raise NotImplementedError
+
+
 
     def train(self, training_images: np.ndarray, training_labels: np.ndarray) -> None:
         """Fit the perceptron on training data.
@@ -55,17 +63,51 @@ class PerceptronDigitsClassifier:
         # TODO: for each epoch and each example, compute class scores,
         # find argmax, and (if wrong) update the true class and the
         # mispredicted class weights and biases.
-        raise NotImplementedError
+
+        N = len(training_images)
+
+        X = training_images.reshape(N, -1).astype(np.float64)
+
+        for _ in range(self.max_iterations):
+            perm = np.random.permutation(N)
+            for i in perm:
+                x = X[i]
+                true_label = training_labels[i]
+
+                scores = self.weights @ x + self.biases
+                pred_label = int(np.argmax(scores))
+
+                if pred_label != true_label:
+                    self.weights[true_label] += x
+                    self.biases[true_label] += 1.0
+
+                    self.weights[pred_label] -= x
+                    self.biases[pred_label] -= 1.0
+
+
+
+       # raise NotImplementedError
 
     def predict(self, image: np.ndarray) -> int:
         """Predict a label in {0..9} for a single 28x28 image."""
         # TODO: compute w_y . x + b_y for every class and return argmax.
-        raise NotImplementedError
+        #raise NotImplementedError
+
+        x = image.reshape(-1).astype(np.float64)
+        scores = self.weights @ x + self.biases
+        return int(np.argmax(scores))
 
     def evaluate(self, images: np.ndarray, labels: np.ndarray) -> float:
         """Return classification accuracy in [0, 1] over a batch."""
         # TODO: loop over images, call self.predict, compare with labels.
-        raise NotImplementedError
+        #raise NotImplementedError
+        N = len(images)
+
+        X = images.reshape(N, -1).astype(np.float64)
+        scores = X @ self.weights.T + self.biases
+        predictions = np.argmax(scores, axis = 1)
+        return float(np.mean(predictions == labels))
+       
 
 
 def main(training_percent: int, num_iterations: int = 5) -> dict:

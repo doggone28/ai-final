@@ -42,12 +42,22 @@ class PyTorchNeuralNetworkDigits(nn.Module):
         """Construct `nn.Linear` and activation modules for each layer."""
         super().__init__()
         # TODO: define self.fc1, self.fc2, self.fc3 and an activation.
-        raise NotImplementedError
+
+        self.fc1 = nn.Linear(input_size,   hidden1_size)
+        self.fc2 = nn.Linear(hidden1_size, hidden2_size)
+        self.fc3 = nn.Linear(hidden2_size, output_size)
+        self.act = nn.ReLU()
+        #raise NotImplementedError
+
 
     def forward(self, x: "torch.Tensor") -> "torch.Tensor":
         """Forward pass returning raw logits of shape (N, 10)."""
         # TODO: return self.fc3(act(self.fc2(act(self.fc1(x)))))
-        raise NotImplementedError
+
+        x = self.act(self.fc1(x))
+        x = self.act(self.fc2(x))
+        return self.fc3(x)
+       # raise NotImplementedError
 
 
 class PyTorchDigitsClassifier:
@@ -69,7 +79,18 @@ class PyTorchDigitsClassifier:
         # self.criterion = nn.CrossEntropyLoss()
         # self.optimizer = optim.Adam(self.model.parameters(), lr=learning_rate)
         # Store epoch and batch size.
-        raise NotImplementedError
+       
+    
+        self.device     = device or ("cuda" if torch.cuda.is_available() else "cpu")
+        self.model      = PyTorchNeuralNetworkDigits(hidden1_size=hidden1_size,
+                                                     hidden2_size=hidden2_size).to(self.device)
+        self.criterion  = nn.CrossEntropyLoss()
+        self.optimizer  = optim.Adam(self.model.parameters(), lr=learning_rate)
+        self.num_epochs = num_epochs
+        self.batch_size = batch_size
+
+        #raise NotImplementedError
+
 
     def train(self, training_images: np.ndarray, training_labels: np.ndarray) -> None:
         """Fit the PyTorch model on the provided training data.
@@ -80,17 +101,46 @@ class PyTorchDigitsClassifier:
         # TODO: convert numpy to tensors, build a DataLoader with
         # self.batch_size, then run self.num_epochs epochs of
         # forward, backward, optimizer.step().
-        raise NotImplementedError
+
+        X = torch.tensor(training_images.reshape(len(training_images), -1),
+                         dtype=torch.float32)
+        y = torch.tensor(training_labels, dtype=torch.long)
+
+        loader = DataLoader(TensorDataset(X, y),
+                            batch_size=self.batch_size, shuffle=True)
+
+        self.model.train()
+        for _ in range(self.num_epochs):
+            for xb, yb in loader:
+                xb, yb = xb.to(self.device), yb.to(self.device)
+                self.optimizer.zero_grad()
+                loss = self.criterion(self.model(xb), yb)
+                loss.backward()
+                self.optimizer.step()
+        #raise NotImplementedError
 
     def predict(self, image: np.ndarray) -> int:
         """Predict a single label in {0..9} for a 28x28 image."""
         # TODO: flatten, tensor, forward, argmax, return int.
-        raise NotImplementedError
+
+        x = torch.tensor(image.reshape(1, -1), dtype=torch.float32).to(self.device)
+        self.model.eval()
+        with torch.no_grad():
+            return int(self.model(x).argmax(dim=1).item())
+        #raise NotImplementedError
 
     def evaluate(self, images: np.ndarray, labels: np.ndarray) -> float:
         """Return classification accuracy on a batch of images."""
         # TODO: vectorised eval in torch.no_grad() mode.
-        raise NotImplementedError
+
+        X = torch.tensor(images.reshape(len(images), -1),
+                         dtype=torch.float32).to(self.device)
+        y = torch.tensor(labels, dtype=torch.long).to(self.device)
+        self.model.eval()
+        with torch.no_grad():
+            preds = self.model(X).argmax(dim=1)
+        return float((preds == y).float().mean().item())
+       #raise NotImplementedError
 
 
 def main(training_percent: int, num_iterations: int = 5) -> dict:

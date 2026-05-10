@@ -25,6 +25,8 @@ from util_digits import load_digits, flatten_images
 
 
 class ScratchNeuralNetworkDigits:
+
+    
     """3 layer fully connected network: 784 to h1 to h2 to 10.
 
     Use any reasonable hidden activation (ReLU, sigmoid, tanh). For the
@@ -51,24 +53,51 @@ class ScratchNeuralNetworkDigits:
         batch_size: int = 32,
         seed: int | None = None,
     ):
+        
+        
+        
         """Initialise network hyperparameters and weight matrices."""
         # TODO: initialize self.W1, self.b1, self.W2, self.b2, self.W3,
         # self.b3 and store the hyperparameters.
-        raise NotImplementedError
 
+        #raise NotImplementedError
+
+        if seed is not None:
+            np.random.seed(seed)
+ 
+        self.lr         = learning_rate
+        self.num_epochs = num_epochs
+        self.batch_size = batch_size
+ 
+        # He initialisation: scale = sqrt(2 / fan_in)
+        self.W1 = np.random.randn(input_size,   hidden1_size) * np.sqrt(2.0 / input_size)
+        self.b1 = np.zeros((1, hidden1_size))
+ 
+        self.W2 = np.random.randn(hidden1_size, hidden2_size) * np.sqrt(2.0 / hidden1_size)
+        self.b2 = np.zeros((1, hidden2_size))
+ 
+        self.W3 = np.random.randn(hidden2_size, output_size)  * np.sqrt(2.0 / hidden2_size)
+        self.b3 = np.zeros((1, output_size))
+ 
+        
+        self.cache: dict = {}
     def forward(self, X: np.ndarray) -> np.ndarray:
-        """Forward pass.
+        z1 = X  @ self.W1 + self.b1
+        a1 = np.maximum(0.0, z1)              
 
-        `X` has shape (N, 784). Return shape is (N, 10). You may return
-        probabilities (after softmax) or raw logits; keep `predict` and
-        `backward` consistent with your choice.
-        """
-        # TODO:
-        # z1 = X W1 + b1 ; a1 = activation(z1)
-        # z2 = a1 W2 + b2 ; a2 = activation(z2)
-        # z3 = a2 W3 + b3 ; y_hat = softmax(z3)
-        # Cache intermediates (e.g. self.cache) for the backward pass.
-        raise NotImplementedError
+        z2 = a1 @ self.W2 + self.b2
+        a2 = np.maximum(0.0, z2)                    
+
+        z3 = a2 @ self.W3 + self.b3
+        z3 -= z3.max(axis=1, keepdims=True)          
+        exp_z = np.exp(z3)
+        y_hat = exp_z / exp_z.sum(axis=1, keepdims=True)
+
+        self.cache = {"X": X, "z1": z1, "a1": a1,
+                            "z2": z2, "a2": a2,
+                            "z3": z3, "y_hat": y_hat}
+        return y_hat
+       # raise NotImplementedError
 
     def backward(self, X: np.ndarray, y_onehot: np.ndarray) -> dict:
         """Back propagate loss gradients through the network.
@@ -78,12 +107,52 @@ class ScratchNeuralNetworkDigits:
         `{"dW1": ..., "db1": ..., "dW2": ..., "db2": ..., "dW3": ..., "db3": ...}`.
         """
         # TODO: compute gradients of the loss w.r.t. each weight and bias.
-        raise NotImplementedError
+
+        N = X.shape[0]
+        y_hat = self.cache["y_hat"]
+        a2    = self.cache["a2"]
+        a1    = self.cache["a1"]
+        z2    = self.cache["z2"]
+        z1    = self.cache["z1"]
+
+        
+        dz3 = (y_hat - y_onehot) / N        
+
+        dW3 = a2.T @ dz3                        
+        db3 = dz3.sum(axis=0, keepdims=True)    
+
+
+        da2 = dz3 @ self.W3.T                  
+        dz2 = da2 * (z2 > 0)                   
+
+        dW2 = a1.T @ dz2                        
+        db2 = dz2.sum(axis=0, keepdims=True)    
+
+
+        da1 = dz2 @ self.W2.T                  
+        dz1 = da1 * (z1 > 0)           
+
+        dW1 = X.T @ dz1                       
+        db1 = dz1.sum(axis=0, keepdims=True)  
+
+        return {"dW1": dW1, "db1": db1,
+                "dW2": dW2, "db2": db2,
+                "dW3": dW3, "db3": db3}
+            #raise NotImplementedError
 
     def update_weights(self, grads: dict) -> None:
         """Apply one gradient descent step using `grads` from `backward`."""
+
+
         # TODO: self.W1 -= self.learning_rate * grads["dW1"]  (etc.)
-        raise NotImplementedError
+
+        self.W1 -= self.lr * grads["dW1"]
+        self.b1 -= self.lr * grads["db1"]
+        self.W2 -= self.lr * grads["dW2"]
+        self.b2 -= self.lr * grads["db2"]
+        self.W3 -= self.lr * grads["dW3"]
+        self.b3 -= self.lr * grads["db3"]
+        #raise NotImplementedError
 
     def train(self, training_images: np.ndarray, training_labels: np.ndarray) -> None:
         """Full training loop: epochs and mini batches.
@@ -93,17 +162,42 @@ class ScratchNeuralNetworkDigits:
         """
         # TODO: flatten images, one hot encode labels, loop over epochs
         # and mini batches, and call forward -> backward -> update_weights.
-        raise NotImplementedError
+
+
+
+        X = training_images.reshape(len(training_images), -1).astype(np.float64)
+        N = X.shape[0]
+        Y = np.zeros((N, 10))
+        Y[np.arange(N), training_labels] = 1.0
+
+        for epoch in range(self.num_epochs):
+            perm = np.random.permutation(N)
+            for start in range(0, N, self.batch_size):
+                idx   = perm[start:start + self.batch_size]
+                xb, yb = X[idx], Y[idx]
+                self.forward(xb)
+                grads = self.backward(xb, yb)
+                self.update_weights(grads)
+        #raise NotImplementedError
 
     def predict(self, image: np.ndarray) -> int:
         """Predict a single label in {0..9} for a 28x28 image."""
         # TODO: flatten, run forward, argmax over the output layer.
-        raise NotImplementedError
+        #raise NotImplementedError
+
+        x = image.reshape(1, -1).astype(np.float64)
+        probs = self.forward(x)
+        return int(np.argmax(probs, axis=1)[0])
 
     def evaluate(self, images: np.ndarray, labels: np.ndarray) -> float:
         """Return classification accuracy on a batch of images."""
         # TODO: vectorised: flatten all, forward once, argmax, compare.
-        raise NotImplementedError
+
+        X = images.reshape(len(images), -1).astype(np.float64)
+        probs = self.forward(X)
+        preds = np.argmax(probs, axis=1)
+        return float(np.mean(preds == labels))
+        #raise NotImplementedError
 
 
 def main(training_percent: int, num_iterations: int = 5) -> dict:
